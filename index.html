@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ไทม์ไลน์รัตนโกสินทร์ AR - เกมเรียนรู้ประวัติศาสตร์ยุคสมัยรัตนโกสินทร์</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mali:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Niramit:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            mali: ['Mali', 'cursive', 'sans-serif'],
+            niramit: ['Niramit', 'sans-serif']
+          },
+          colors: {
+            parchment: {
+              100: '#fefcf3',
+              200: '#f7f1de',
+              300: '#eadaaf',
+              800: '#5c4323',
+              900: '#3a2912'
+            },
+            brass: {
+              400: '#facc15',
+              500: '#eab308',
+              600: '#ca8a04',
+              700: '#a16207'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    body {
+      font-family: 'Mali', cursive, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: hidden;
+      background-color: #2b1e10;
+    }
+
+    h1, h2, h3, h4, .font-title {
+      font-family: 'Niramit', sans-serif;
+    }
+
+    /* Glassmorphism Vintage Style */
+    .glass-parchment {
+      background: rgba(247, 241, 222, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 3px solid #ca8a04;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), inset 0 0 15px rgba(202, 138, 4, 0.2);
+    }
+
+    /* Floating Decor Animation */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-15px) rotate(3deg); }
+    }
+    @keyframes floatReverse {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(12px) rotate(-4deg); }
+    }
+
+    .animate-float-1 { animation: floatSlow 6s ease-in-out infinite; }
+    .animate-float-2 { animation: floatReverse 7s ease-in-out infinite; }
+    .animate-float-3 { animation: floatSlow 8s ease-in-out infinite reverse; }
+
+    /* Shake Animation for Wrong Answer */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-12px); }
+      40%, 80% { transform: translateX(12px); }
+    }
+    .shake-anim {
+      animation: shake 0.4s ease-in-out;
+    }
+
+    /* Pop Animation for Correct Answer */
+    @keyframes popGlow {
+      0% { transform: scale(1); filter: brightness(1); }
+      50% { transform: scale(1.08); filter: brightness(1.3) drop-shadow(0 0 15px #facc15); }
+      100% { transform: scale(1); filter: brightness(1); }
+    }
+    .pop-anim {
+      animation: popGlow 0.4s ease-in-out;
+    }
+
+    /* Floating feedback text (+10, ผิดยุค) */
+    @keyframes floatUpFade {
+      0% { opacity: 1; transform: translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateY(-50px) scale(1.2); }
+    }
+    .floating-text {
+      position: absolute;
+      pointer-events: none;
+      font-weight: bold;
+      animation: floatUpFade 0.9s ease-out forwards;
+      z-index: 50;
+      text-shadow: 0px 2px 4px rgba(0,0,0,0.8);
+    }
+
+    /* Custom Input Underline for Certificate */
+    .cert-input {
+      border: none;
+      border-bottom: 2px dashed #8c6d3f;
+      background: transparent;
+      outline: none;
+      text-align: center;
+      transition: all 0.3s ease;
+    }
+    .cert-input:focus {
+      border-bottom-color: #ca8a04;
+      background: rgba(250, 204, 21, 0.1);
+    }
+
+    /* Video mirroring */
+    #webcamVideo {
+      transform: scaleX(-1);
+    }
+
+    /* Responsive Canvas overlay */
+    #gameCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden text-parchment-900">
+
+  <div class="absolute inset-0 pointer-events-none z-0 overflow-hidden opacity-30">
+    <div class="absolute top-10 left-10 text-6xl animate-float-1 filter drop-shadow-lg">🛕</div>
+    <div class="absolute top-1/3 right-12 text-7xl animate-float-2 filter drop-shadow-lg">🐘</div>
+    <div class="absolute bottom-1/4 left-16 text-6xl animate-float-3 filter drop-shadow-lg">⚔️</div>
+    <div class="absolute top-16 right-1/4 text-5xl animate-float-1 filter drop-shadow-lg">📜</div>
+    <div class="absolute bottom-10 right-20 text-6xl animate-float-2 filter drop-shadow-lg">🏰</div>
+  </div>
+
+  <video id="webcamVideo" class="absolute inset-0 w-full h-full object-cover z-0" playsinline></video>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Floating Feedback Overlay Container -->
+  <div id="feedbackContainer" class="absolute inset-0 pointer-events-none z-40 overflow-hidden"></div>
+
+  <div id="startScreen" class="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="glass-parchment max-w-xl w-full rounded-2xl p-6 md:p-8 text-center relative border-4 border-brass-600 shadow-2xl">
+      <!-- Title Badge -->
+      <div class="inline-block bg-brass-600 text-parchment-100 px-6 py-2 rounded-full font-title text-sm md:text-base font-bold shadow-md mb-3 tracking-wider border border-brass-400">
+        🎓 เกมการศึกษาประวัติศาสตร์รัตนโกสินทร์ AR
+      </div>
+      
+      <h1 class="text-3xl md:text-5xl font-bold font-title text-brass-700 mb-3 drop-shadow">
+        ไทม์ไลน์รัตนโกสินทร์ AR
+      </h1>
+      
+      <p class="text-parchment-800 text-sm md:text-base mb-6 leading-relaxed">
+        ใช้มือของคุณจีบนิ้วคีบแผ่นป้ายเหตุการณ์และบุคคลสำคัญสมัยรัตนโกสินทร์ที่ตกลงมา <br>
+        แล้วนำไปหย่อนลงใน <span class="font-bold text-brass-700">กล่องยุคสมัยย่อยรัตนโกสินทร์</span> ให้ถูกต้อง!
+      </p>
+
+      <!-- Instructions Box -->
+      <div class="bg-parchment-200/90 rounded-xl p-4 mb-6 border border-brass-500/40 text-left text-xs md:text-sm space-y-2">
+        <div class="flex items-start gap-2">
+          <span class="text-lg">🖐️</span>
+          <span><b>ท่าทางมือ (AR):</b> แบมือเพื่อเคลื่อนที่, <b>คีบนิ้วโป้งกับนิ้วชี้ (🤌/🤏)</b> เพื่อจับถือป้ายคำ</span>
+        </div>
+        <div class="flex items-start gap-2">
+          <span class="text-lg">🖱️</span>
+          <span><b>เมาส์ / สัมผัส (Fallback):</b> ลากด้วยเมาส์หรือนิ้วมือบนหน้าจอได้ทันที</span>
+        </div>
+        <div class="flex items-start gap-2">
+          <span class="text-lg">⏳</span>
+          <span><b>เป้าหมาย:</b> ทำคะแนนให้ได้มากที่สุดภายในเวลา <b>60 วินาที</b>!</span>
+        </div>
+      </div>
+
+      <!-- Player Name Input Field Before Game Start -->
+      <div class="mb-5 text-left">
+        <label for="startStudentNameInput" class="block text-xs md:text-sm font-bold text-parchment-900 mb-1">
+          👤 กรอกชื่อ-นามสกุล ของนักเรียนก่อนเริ่มเล่น:
+        </label>
+        <input type="text" id="startStudentNameInput" placeholder="เช่น เด็กชายรักษ์ไทย เรียนดี" class="w-full px-4 py-2.5 rounded-xl border-2 border-brass-600 bg-parchment-100 font-title font-bold text-brass-800 focus:ring-2 focus:ring-brass-500 outline-none shadow-inner text-sm md:text-base" />
+      </div>
+
+      <!-- Camera Status / Loading Indicator -->
+      <div id="camStatus" class="flex items-center justify-center gap-2 text-brass-700 font-semibold mb-4 text-sm animate-pulse">
+        <svg class="animate-spin h-5 w-5 text-brass-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        กำลังโหลดระบบตรวจจับมือ AR (MediaPipe)...
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="btnStartAr" disabled class="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-brass-600 to-brass-500 hover:from-brass-500 hover:to-brass-400 text-white font-bold text-lg rounded-xl shadow-lg transform active:scale-95 transition disabled:opacity-50 disabled:cursor-not-allowed border border-brass-300">
+          🎮 เริ่มเล่นเกม AR (กล้อง)
+        </button>
+        <button id="btnStartTouch" class="w-full sm:w-auto px-6 py-3 bg-parchment-300 hover:bg-parchment-200 text-parchment-900 font-bold text-base rounded-xl border-2 border-brass-600 shadow transform active:scale-95 transition">
+          🖱️ เล่นด้วยเมาส์ / จอสัมผัส
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameHud" class="absolute top-4 left-4 right-4 z-30 pointer-events-none flex justify-between items-center hidden">
+    <!-- Timer Box -->
+    <div class="glass-parchment px-5 py-2.5 rounded-2xl flex items-center gap-3 border-2 border-brass-600 shadow-lg">
+      <span class="text-2xl md:text-3xl animate-bounce">⏳</span>
+      <div>
+        <div class="text-[10px] md:text-xs text-parchment-800 font-bold uppercase tracking-wider">เวลาที่เหลือ</div>
+        <div id="hudTimer" class="text-2xl md:text-3xl font-bold font-title text-amber-700">60</div>
+      </div>
+    </div>
+
+    <!-- Mode Badge -->
+    <div id="hudModeBadge" class="hidden md:flex glass-parchment px-4 py-1.5 rounded-full text-xs font-bold text-brass-700 border border-brass-500 items-center gap-1.5">
+      <span id="hudModeIcon">🖐️</span> <span id="hudModeText">โหมด AR Hand Tracking</span>
+    </div>
+
+    <!-- Score Box -->
+    <div class="glass-parchment px-5 py-2.5 rounded-2xl flex items-center gap-3 border-2 border-brass-600 shadow-lg">
+      <div>
+        <div class="text-[10px] md:text-xs text-parchment-800 font-bold uppercase tracking-wider text-right">คะแนนรวม</div>
+        <div id="hudScore" class="text-2xl md:text-3xl font-bold font-title text-brass-700 text-right">0</div>
+      </div>
+      <span class="text-2xl md:text-3xl">⭐</span>
+    </div>
+  </div>
+
+  <div id="eraBoxesContainer" class="absolute bottom-2 left-2 right-2 md:bottom-4 md:left-4 md:right-4 h-28 md:h-36 z-30 grid grid-cols-4 gap-2 md:gap-4 pointer-events-auto">
+    <!-- Rattanakosin Early Box (ร.1 - ร.3) -->
+    <div id="box-rattanakosin_early" class="era-box rounded-xl border-2 md:border-4 border-cyan-700 bg-cyan-900/80 backdrop-blur-md text-white flex flex-col items-center justify-center p-1 md:p-3 text-center transition-all duration-200 shadow-xl relative overflow-hidden group">
+      <div class="absolute inset-0 bg-cyan-500/10 group-hover:bg-cyan-500/20 transition"></div>
+      <div class="text-2xl md:text-4xl mb-0.5 md:mb-1 drop-shadow">🏛️</div>
+      <div class="font-title font-bold text-xs md:text-lg text-cyan-200">รัตนโกสินทร์ตอนต้น</div>
+      <div class="text-[9px] md:text-xs text-cyan-100/80 hidden sm:block">ร.1 - ร.3 / ก่อตั้งกรุงเทพฯ</div>
+    </div>
+
+    <!-- Rattanakosin Reform Box (ร.4 - ร.6) -->
+    <div id="box-rattanakosin_reform" class="era-box rounded-xl border-2 md:border-4 border-orange-700 bg-orange-900/80 backdrop-blur-md text-white flex flex-col items-center justify-center p-1 md:p-3 text-center transition-all duration-200 shadow-xl relative overflow-hidden group">
+      <div class="absolute inset-0 bg-orange-500/10 group-hover:bg-orange-500/20 transition"></div>
+      <div class="text-2xl md:text-4xl mb-0.5 md:mb-1 drop-shadow">🚂</div>
+      <div class="font-title font-bold text-xs md:text-lg text-orange-200">ยุคปฏิรูปประเทศ</div>
+      <div class="text-[9px] md:text-xs text-orange-100/80 hidden sm:block">ร.4 - ร.6 / เลิกทาส-ทันสมัย</div>
+    </div>
+
+    <!-- Rattanakosin Demo Box (ร.7 - ร.8) -->
+    <div id="box-rattanakosin_demo" class="era-box rounded-xl border-2 md:border-4 border-purple-700 bg-purple-900/80 backdrop-blur-md text-white flex flex-col items-center justify-center p-1 md:p-3 text-center transition-all duration-200 shadow-xl relative overflow-hidden group">
+      <div class="absolute inset-0 bg-purple-500/10 group-hover:bg-purple-500/20 transition"></div>
+      <div class="text-2xl md:text-4xl mb-0.5 md:mb-1 drop-shadow">📜</div>
+      <div class="font-title font-bold text-xs md:text-lg text-purple-200">ยุคประชาธิปไตย</div>
+      <div class="text-[9px] md:text-xs text-purple-100/80 hidden sm:block">ร.7 - ร.8 / ปฏิรูปการปกครอง</div>
+    </div>
+
+    <!-- Rattanakosin Modern Box (ร.9 - ปัจจุบัน) -->
+    <div id="box-rattanakosin_modern" class="era-box rounded-xl border-2 md:border-4 border-yellow-600 bg-yellow-900/80 backdrop-blur-md text-white flex flex-col items-center justify-center p-1 md:p-3 text-center transition-all duration-200 shadow-xl relative overflow-hidden group">
+      <div class="absolute inset-0 bg-yellow-500/10 group-hover:bg-yellow-500/20 transition"></div>
+      <div class="text-2xl md:text-4xl mb-0.5 md:mb-1 drop-shadow">🏙️</div>
+      <div class="font-title font-bold text-xs md:text-lg text-yellow-200">ยุคพัฒนาสู่ปัจจุบัน</div>
+      <div class="text-[9px] md:text-xs text-yellow-100/80 hidden sm:block">ร.9 - ปัจจุบัน / พอเพียง-ทันสมัย</div>
+    </div>
+  </div>
+
+  <div id="endScreen" class="absolute inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-black/75 backdrop-blur-md hidden overflow-y-auto">
+    <div class="relative max-w-2xl w-full bg-parchment-100 border-8 border-brass-600 rounded-2xl p-6 md:p-10 text-center shadow-2xl my-auto">
+      <!-- Certificate Ornamental Outer Border -->
+      <div class="absolute inset-2 border-2 border-dashed border-brass-700/60 rounded-xl pointer-events-none"></div>
+      <div class="absolute top-4 left-4 text-3xl opacity-40">📜</div>
+      <div class="absolute top-4 right-4 text-3xl opacity-40">📜</div>
+      <div class="absolute bottom-4 left-4 text-3xl opacity-40">⚔️</div>
+      <div class="absolute bottom-4 right-4 text-3xl opacity-40">🏰</div>
+
+      <!-- Player Photo Frame & Badge on Certificate -->
+      <div class="flex justify-center mb-2">
+        <div class="relative w-24 h-24 md:w-28 md:h-28 rounded-full border-4 border-brass-600 overflow-hidden shadow-xl bg-parchment-200 flex items-center justify-center ring-4 ring-brass-300/80">
+          <img id="playerPhotoImg" class="w-full h-full object-cover hidden" alt="ภาพถ่ายผู้เล่น" />
+          <div id="playerPhotoFallback" class="text-4xl md:text-5xl">🎓</div>
+        </div>
+      </div>
+
+      <h2 class="font-title text-2xl md:text-4xl font-bold text-brass-700 mb-1">
+        ใบประกาศนียบัตร
+      </h2>
+      <p class="text-xs md:text-sm text-parchment-800 font-bold tracking-widest uppercase mb-4">
+        — CERTIFICATE OF HISTORICAL EXCELLENCE —
+      </p>
+
+      <p class="text-sm md:text-base text-parchment-900 mb-2">
+        ขอมอบใบประกาศนียบัตรฉบับนี้เพื่อแสดงว่า
+      </p>
+
+      <!-- Editable Student Name Input -->
+      <div class="my-4 max-w-md mx-auto">
+        <input type="text" id="studentNameInput" placeholder="[ พิมพ์ ชื่อ-นามสกุล ของนักเรียนที่นี่ ]" value="เด็กชาย / เด็กหญิง รักษ์ไทย" class="cert-input w-full py-2 text-xl md:text-2xl font-bold font-title text-brass-700 placeholder-parchment-800/40" />
+      </div>
+
+      <p class="text-sm md:text-base text-parchment-900 mb-4">
+        ได้สำเร็จการทดสอบความรู้และได้รับแต่งตั้งเป็น <br>
+        <span class="font-title text-lg md:text-2xl font-bold text-brass-700">"ผู้เชี่ยวชาญประวัติศาสตร์รัตนโกสินทร์ ⭐"</span>
+      </p>
+
+      <!-- Score Box in Certificate -->
+      <div class="inline-flex items-center justify-center gap-4 bg-parchment-200 border-2 border-brass-500 rounded-xl px-6 py-3 my-2 shadow-inner">
+        <div>
+          <div class="text-xs text-parchment-800 font-bold">คะแนนรวมที่ทำได้</div>
+          <div id="finalScoreText" class="font-title text-3xl md:text-4xl font-bold text-brass-700">0 คะแนน</div>
+        </div>
+        <div id="scoreRatingBadge" class="text-3xl md:text-4xl">🏆</div>
+      </div>
+
+      <!-- Subtitle note -->
+      <p class="text-xs text-parchment-800 italic mt-3 mb-6">
+        * สามารถแคปหน้าจอนี้ส่งคุณครูเพื่อบันทึกคะแนนได้เลยครับ!
+      </p>
+
+      <!-- Restart Button -->
+      <div class="flex justify-center gap-4">
+        <button id="btnRestart" class="px-8 py-3 bg-gradient-to-r from-brass-600 to-brass-500 hover:from-brass-500 hover:to-brass-400 text-white font-bold text-lg rounded-xl shadow-lg transform active:scale-95 transition border border-brass-300 flex items-center gap-2">
+          <span>🔄</span> เล่นอีกครั้ง
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- HISTORICAL DATASET: RATTANAKOSIN ERA ---
+    const HISTORICAL_DATA = [
+      // 1. Rattanakosin Early (ร.1 - ร.3) (#0891b2)
+      { label: 'พระพุทธยอดฟ้าจุฬาโลกมหาราช (ร.1)', emoji: '👑', era: 'rattanakosin_early', color: '#0891b2' },
+      { label: 'สถาปนากรุงเทพมหานคร พ.ศ. 2325', emoji: '🏛️', era: 'rattanakosin_early', color: '#0891b2' },
+      { label: 'วัดพระศรีรัตนศาสดาราม (วัดพระแก้ว)', emoji: '🛕', era: 'rattanakosin_early', color: '#0891b2' },
+      { label: 'สุนทรภู่ กวีกระฎุมพีแห่งรัตนโกสินทร์', emoji: '✍️', era: 'rattanakosin_early', color: '#0891b2' },
+      { label: 'สนธิสัญญาเบอร์นี', emoji: '📜', era: 'rattanakosin_early', color: '#0891b2' },
+      { label: 'จารึกวัดพระเชตุพนฯ (วัดโพธิ์)', emoji: '🗿', era: 'rattanakosin_early', color: '#0891b2' },
+
+      // 2. Rattanakosin Reform (ร.4 - ร.6) (#ea580c)
+      { label: 'พระบาทสมเด็จพระจุลจอมเกล้าฯ (ร.5)', emoji: '👑', era: 'rattanakosin_reform', color: '#ea580c' },
+      { label: 'การเลิกทาสและเลิกไพร่', emoji: '🕊️', era: 'rattanakosin_reform', color: '#ea580c' },
+      { label: 'กำเนิดรถไฟไทยสายแรก (กรุงเทพ-โคราช)', emoji: '🚂', era: 'rattanakosin_reform', color: '#ea580c' },
+      { label: 'การเปิดการไปรษณีย์และโทรเลข', emoji: '📮', era: 'rattanakosin_reform', color: '#ea580c' },
+      { label: 'พระบาทสมเด็จพระมงกุฎเกล้าฯ (ร.6)', emoji: '👑', era: 'rattanakosin_reform', color: '#ea580c' },
+      { label: 'กำเนิดธงไตรรงค์ พ.ศ. 2460', emoji: '🇹🇭', era: 'rattanakosin_reform', color: '#ea580c' },
+      { label: 'สนธิสัญญาเบาว์ริง (ร.4)', emoji: '📜', era: 'rattanakosin_reform', color: '#ea580c' },
+
+      // 3. Rattanakosin Democracy (ร.7 - ร.8) (#9333ea)
+      { label: 'พระบาทสมเด็จพระปกเกล้าเจ้าอยู่หัว (ร.7)', emoji: '👑', era: 'rattanakosin_demo', color: '#9333ea' },
+      { label: 'เปลี่ยนแปลงการปกครอง พ.ศ. 2475', emoji: '📜', era: 'rattanakosin_demo', color: '#9333ea' },
+      { label: 'อนุสาวรีย์ประชาธิปไตย', emoji: '🏛️', era: 'rattanakosin_demo', color: '#9333ea' },
+      { label: 'ประกาศเปลี่ยนชื่อประเทศเป็น "ไทย"', emoji: '🇹🇭', era: 'rattanakosin_demo', color: '#9333ea' },
+      { label: 'สงครามมหาเอเชียบูรพา (สงครามโลกครั้งที่ 2)', emoji: '🎖️', era: 'rattanakosin_demo', color: '#9333ea' },
+
+      // 4. Rattanakosin Modern (ร.9 - ปัจจุบัน) (#ca8a04)
+      { label: 'พระบรมชนกาธิเบศร มหาภูมิพลอดุลยเดชมหาราช (ร.9)', emoji: '👑', era: 'rattanakosin_modern', color: '#ca8a04' },
+      { label: 'ปรัชญาเศรษฐกิจพอเพียง', emoji: '🌾', era: 'rattanakosin_modern', color: '#ca8a04' },
+      { label: 'โครงการพระราชดำริ (ฝนหลวง/แก้มลิง)', emoji: '🌧️', era: 'rattanakosin_modern', color: '#ca8a04' },
+      { label: 'เปิดให้บริการรถไฟฟ้า BTS', emoji: '🚆', era: 'rattanakosin_modern', color: '#ca8a04' },
+      { label: 'ท่าอากาศยานสุวรรณภูมิ', emoji: '✈️', era: 'rattanakosin_modern', color: '#ca8a04' },
+      { label: 'สะพานพระราม 9 & พระราม 8', emoji: '🌉', era: 'rattanakosin_modern', color: '#ca8a04' }
+    ];
+
+    // --- GAME STATE VARIABLES ---
+    let gameState = 'START'; // 'START', 'PLAYING', 'END'
+    let score = 0;
+    let timeLeft = 60;
+    let timerInterval = null;
+    let items = []; // Active falling items
+    let lastSpawnTime = 0;
+    let spawnInterval = 2400; // ms between item spawns
+    let isArMode = true;
+
+    // Hand tracking coordinates & pinch state
+    let handPos = { x: 0, y: 0, isPinched: false, isDetected: false };
+    let handLandmarks = null;
+
+    // Dragged item tracking
+    let draggedItem = null;
+
+    // Mouse / Touch drag fallback state
+    let mouseState = { x: 0, y: 0, isDown: false };
+
+    // MediaPipe Hand tracking instances
+    let hands = null;
+    let camera = null;
+
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+    }
+
+    function playSound(type) {
+      if (!audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        if (type === 'correct') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.exponentialRampToValueAtTime(1046.50, now + 0.25);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        } else if (type === 'wrong') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.setValueAtTime(160, now + 0.15);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        } else if (type === 'grab') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(400, now);
+          osc.frequency.exponentialRampToValueAtTime(600, now + 0.08);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } else if (type === 'win') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.15);
+          osc.frequency.setValueAtTime(783.99, now + 0.3);
+          osc.frequency.setValueAtTime(1046.50, now + 0.45);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+          osc.start(now);
+          osc.stop(now + 0.6);
+        }
+      } catch (e) {
+        console.warn('Audio playback error', e);
+      }
+    }
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const videoElement = document.getElementById('webcamVideo');
+
+    const startScreen = document.getElementById('startScreen');
+    const endScreen = document.getElementById('endScreen');
+    const gameHud = document.getElementById('gameHud');
+    const hudTimer = document.getElementById('hudTimer');
+    const hudScore = document.getElementById('hudScore');
+    const hudModeBadge = document.getElementById('hudModeBadge');
+    const hudModeIcon = document.getElementById('hudModeIcon');
+    const hudModeText = document.getElementById('hudModeText');
+    const camStatus = document.getElementById('camStatus');
+    const feedbackContainer = document.getElementById('feedbackContainer');
+
+    const btnStartAr = document.getElementById('btnStartAr');
+    const btnStartTouch = document.getElementById('btnStartTouch');
+    const btnRestart = document.getElementById('btnRestart');
+    const startStudentNameInput = document.getElementById('startStudentNameInput');
+    const studentNameInput = document.getElementById('studentNameInput');
+    const finalScoreText = document.getElementById('finalScoreText');
+    const scoreRatingBadge = document.getElementById('scoreRatingBadge');
+    const playerPhotoImg = document.getElementById('playerPhotoImg');
+    const playerPhotoFallback = document.getElementById('playerPhotoFallback');
+
+    class HistoricalItem {
+      constructor(data) {
+        this.label = data.label;
+        this.emoji = data.emoji;
+        this.era = data.era;
+        this.color = data.color;
+
+        this.width = Math.min(270, window.innerWidth * 0.42);
+        this.height = 68;
+        this.x = Math.random() * Math.max(10, (canvas.width - this.width - 40)) + 20;
+        this.y = -this.height;
+        this.speed = 1.2 + Math.random() * 0.8;
+        this.isDragged = false;
+      }
+
+      update() {
+        if (!this.isDragged) {
+          this.y += this.speed;
+        }
+      }
+
+      draw(c) {
+        c.save();
+
+        c.shadowColor = 'rgba(0, 0, 0, 0.3)';
+        c.shadowBlur = 10;
+        c.shadowOffsetY = 5;
+
+        c.fillStyle = this.isDragged ? '#fef08a' : '#fefcf3';
+        c.strokeStyle = this.isDragged ? '#ca8a04' : '#5c4323';
+        c.lineWidth = this.isDragged ? 4 : 2;
+
+        const r = 16;
+        c.beginPath();
+        if (c.roundRect) {
+          c.roundRect(this.x, this.y, this.width, this.height, r);
+        } else {
+          c.rect(this.x, this.y, this.width, this.height);
+        }
+        c.fill();
+        c.stroke();
+
+        c.shadowColor = 'transparent';
+
+        c.font = '26px sans-serif';
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+        c.fillText(this.emoji, this.x + 12, this.y + this.height / 2);
+
+        c.fillStyle = '#3a2912';
+        c.font = 'bold 14px "Mali", cursive, sans-serif';
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+
+        let displayText = this.label;
+        const maxTextWidth = this.width - 54;
+        if (c.measureText(displayText).width > maxTextWidth) {
+          while (displayText.length > 3 && c.measureText(displayText + '...').width > maxTextWidth) {
+            displayText = displayText.slice(0, -1);
+          }
+          displayText += '...';
+        }
+
+        c.fillText(displayText, this.x + 48, this.y + this.height / 2);
+
+        c.restore();
+      }
+
+      containsPoint(px, py) {
+        return px >= this.x && px <= this.x + this.width && py >= this.y && py <= this.y + this.height;
+      }
+    }
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function setupMediaPipe() {
+      resizeCanvas();
+
+      if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
+        console.warn("MediaPipe SDK libraries missing or delayed");
+        camStatus.innerHTML = "⚠️ ไม่พบ MediaPipe SDK สามารถสลับเล่นด้วยเมาส์ได้";
+        btnStartTouch.classList.add('animate-bounce');
+        return;
+      }
+
+      try {
+        hands = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.6
+        });
+
+        hands.onResults(onHandResults);
+
+        camera = new Camera(videoElement, {
+          onFrame: async () => {
+            if (videoElement && gameState !== 'END') {
+              await hands.send({ image: videoElement });
+            }
+          },
+          width: 1280,
+          height: 720
+        });
+
+        camera.start().then(() => {
+          camStatus.innerHTML = "✅ พร้อมใช้งาน! เลือกโหมดเพื่อเริ่มเล่น";
+          camStatus.classList.remove("animate-pulse");
+          camStatus.classList.add("text-emerald-700");
+          btnStartAr.disabled = false;
+        }).catch(err => {
+          console.error("Camera access error:", err);
+          camStatus.innerHTML = "❌ ไม่สามารถเปิดกล้องได้ สามารถเล่นด้วยเมาส์/สัมผัสได้";
+          btnStartAr.disabled = true;
+        });
+      } catch (err) {
+        console.error("MediaPipe initialization error:", err);
+        camStatus.innerHTML = "❌ เกิดข้อผิดพลาดในระบบกล้อง สามารถเล่นด้วยเมาส์/สัมผัสได้";
+      }
+    }
+
+    function onHandResults(results) {
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        handLandmarks = results.multiHandLandmarks[0];
+        handPos.isDetected = true;
+
+        const thumb = handLandmarks[4];
+        const index = handLandmarks[8];
+
+        const thumbX = (1 - thumb.x) * canvas.width;
+        const thumbY = thumb.y * canvas.height;
+        const indexX = (1 - index.x) * canvas.width;
+        const indexY = index.y * canvas.height;
+
+        const midX = (thumbX + indexX) / 2;
+        const midY = (thumbY + indexY) / 2;
+
+        handPos.x = midX;
+        handPos.y = midY;
+
+        const dist = Math.hypot(thumbX - indexX, thumbY - indexY);
+        const wasPinched = handPos.isPinched;
+        handPos.isPinched = dist < 55;
+
+        if (gameState === 'PLAYING') {
+          handleGrabbingLogic(midX, midY, handPos.isPinched, wasPinched);
+        }
+      } else {
+        handPos.isDetected = false;
+        handLandmarks = null;
+        if (draggedItem) {
+          draggedItem.isDragged = false;
+          draggedItem = null;
+        }
+      }
+    }
+
+    function drawHandSkeleton(c) {
+      if (!handLandmarks) return;
+
+      const connections = [
+        [0,1],[1,2],[2,3],[3,4],
+        [0,5],[5,6],[6,7],[7,8],
+        [5,9],[9,10],[10,11],[11,12],
+        [9,13],[13,14],[14,15],[15,16],
+        [13,17],[17,18],[18,19],[19,20],[0,17]
+      ];
+
+      c.save();
+      c.strokeStyle = '#facc15';
+      c.lineWidth = 4;
+      c.lineCap = 'round';
+
+      for (const [i, j] of connections) {
+        const p1 = handLandmarks[i];
+        const p2 = handLandmarks[j];
+        const x1 = (1 - p1.x) * canvas.width;
+        const y1 = p1.y * canvas.height;
+        const x2 = (1 - p2.x) * canvas.width;
+        const y2 = p2.y * canvas.height;
+
+        c.beginPath();
+        c.moveTo(x1, y1);
+        c.lineTo(x2, y2);
+        c.stroke();
+      }
+
+      for (const p of handLandmarks) {
+        const x = (1 - p.x) * canvas.width;
+        const y = p.y * canvas.height;
+
+        c.beginPath();
+        c.arc(x, y, 6, 0, Math.PI * 2);
+        c.fillStyle = '#ffffff';
+        c.fill();
+        c.strokeStyle = '#ca8a04';
+        c.lineWidth = 2;
+        c.stroke();
+      }
+
+      c.font = '40px sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      const emoji = handPos.isPinched ? '🤌' : '🖐️';
+      c.fillText(emoji, handPos.x, handPos.y);
+
+      c.restore();
+    }
+
+    function spawnHistoricalItem() {
+      const randomIndex = Math.floor(Math.random() * HISTORICAL_DATA.length);
+      const data = HISTORICAL_DATA[randomIndex];
+      items.push(new HistoricalItem(data));
+    }
+
+    function handleGrabbingLogic(x, y, isGrabbing, wasGrabbing) {
+      if (isGrabbing) {
+        if (!draggedItem) {
+          for (let i = items.length - 1; i >= 0; i--) {
+            if (items[i].containsPoint(x, y)) {
+              draggedItem = items[i];
+              draggedItem.isDragged = true;
+              playSound('grab');
+              break;
+            }
+          }
+        } else {
+          draggedItem.x = x - draggedItem.width / 2;
+          draggedItem.y = y - draggedItem.height / 2;
+        }
+      } else {
+        if (draggedItem) {
+          checkDropZone(draggedItem, x, y);
+          draggedItem.isDragged = false;
+          draggedItem = null;
+        }
+      }
+    }
+
+    function checkDropZone(item, dropX, dropY) {
+      const eraBoxes = [
+        { id: 'rattanakosin_early', el: document.getElementById('box-rattanakosin_early') },
+        { id: 'rattanakosin_reform', el: document.getElementById('box-rattanakosin_reform') },
+        { id: 'rattanakosin_demo', el: document.getElementById('box-rattanakosin_demo') },
+        { id: 'rattanakosin_modern', el: document.getElementById('box-rattanakosin_modern') }
+      ];
+
+      let droppedBox = null;
+
+      for (const box of eraBoxes) {
+        if (!box.el) continue;
+        const rect = box.el.getBoundingClientRect();
+        if (dropX >= rect.left && dropX <= rect.right && dropY >= rect.top && dropY <= rect.bottom) {
+          droppedBox = box;
+          break;
+        }
+      }
+
+      if (droppedBox) {
+        const itemIndex = items.indexOf(item);
+        if (itemIndex > -1) {
+          items.splice(itemIndex, 1);
+        }
+
+        if (droppedBox.id === item.era) {
+          score += 10;
+          hudScore.innerText = score;
+          playSound('correct');
+
+          droppedBox.el.classList.add('pop-anim');
+          setTimeout(() => droppedBox.el.classList.remove('pop-anim'), 400);
+
+          showFloatingText(dropX, dropY, '+10 คะแนน!', '#22c55e');
+        } else {
+          playSound('wrong');
+
+          droppedBox.el.classList.add('shake-anim');
+          setTimeout(() => droppedBox.el.classList.remove('shake-anim'), 400);
+
+          showFloatingText(dropX, dropY, 'ผิดยุค!', '#ef4444');
+        }
+      }
+    }
+
+    function showFloatingText(x, y, text, color) {
+      const el = document.createElement('div');
+      el.className = 'floating-text';
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.style.color = color;
+      el.innerText = text;
+      feedbackContainer.appendChild(el);
+
+      setTimeout(() => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 900);
+    }
+
+    function capturePlayerPhoto() {
+      try {
+        if (videoElement && videoElement.videoWidth > 0 && isArMode) {
+          const snapCanvas = document.createElement('canvas');
+          snapCanvas.width = videoElement.videoWidth || 640;
+          snapCanvas.height = videoElement.videoHeight || 480;
+          const snapCtx = snapCanvas.getContext('2d');
+
+          snapCtx.translate(snapCanvas.width, 0);
+          snapCtx.scale(-1, 1);
+          snapCtx.drawImage(videoElement, 0, 0, snapCanvas.width, snapCanvas.height);
+
+          const dataUrl = snapCanvas.toDataURL('image/jpeg', 0.85);
+          if (playerPhotoImg && playerPhotoFallback) {
+            playerPhotoImg.src = dataUrl;
+            playerPhotoImg.classList.remove('hidden');
+            playerPhotoFallback.classList.add('hidden');
+          }
+        } else {
+          if (playerPhotoImg && playerPhotoFallback) {
+            playerPhotoImg.classList.add('hidden');
+            playerPhotoFallback.classList.remove('hidden');
+          }
+        }
+      } catch (e) {
+        console.warn('Unable to capture player photo:', e);
+      }
+    }
+
+    function gameLoop(timestamp) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (gameState === 'PLAYING') {
+        if (timestamp - lastSpawnTime > spawnInterval) {
+          spawnHistoricalItem();
+          lastSpawnTime = timestamp;
+        }
+
+        for (let i = items.length - 1; i >= 0; i--) {
+          const item = items[i];
+          item.update();
+          item.draw(ctx);
+
+          if (item.y > canvas.height + 100) {
+            items.splice(i, 1);
+          }
+        }
+
+        if (isArMode && handPos.isDetected) {
+          drawHandSkeleton(ctx);
+        }
+
+        if (!isArMode && mouseState.isDown) {
+          ctx.save();
+          ctx.font = '36px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('🤏', mouseState.x, mouseState.y);
+          ctx.restore();
+        }
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    function startGame(arModeSelected) {
+      initAudio();
+      isArMode = arModeSelected;
+      gameState = 'PLAYING';
+      score = 0;
+      timeLeft = 60;
+      items = [];
+      draggedItem = null;
+
+      const enteredName = startStudentNameInput ? startStudentNameInput.value.trim() : '';
+      if (enteredName !== '') {
+        studentNameInput.value = enteredName;
+      }
+
+      hudScore.innerText = score;
+      hudTimer.innerText = timeLeft;
+
+      startScreen.classList.add('hidden');
+      endScreen.classList.add('hidden');
+      gameHud.classList.remove('hidden');
+
+      if (isArMode) {
+        hudModeBadge.classList.remove('hidden');
+        hudModeIcon.innerText = '🖐️';
+        hudModeText.innerText = 'โหมด AR Hand Tracking';
+      } else {
+        hudModeBadge.classList.remove('hidden');
+        hudModeIcon.innerText = '🖱️';
+        hudModeText.innerText = 'โหมด เมาส์ / สัมผัส';
+      }
+
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        hudTimer.innerText = timeLeft;
+
+        if (timeLeft <= 0) {
+          endGame();
+        }
+      }, 1000);
+    }
+
+    function endGame() {
+      gameState = 'END';
+      if (timerInterval) clearInterval(timerInterval);
+
+      capturePlayerPhoto();
+
+      gameHud.classList.add('hidden');
+      endScreen.classList.remove('hidden');
+
+      finalScoreText.innerText = `${score} คะแนน`;
+
+      if (score >= 100) {
+        scoreRatingBadge.innerText = '🏆👑';
+      } else if (score >= 50) {
+        scoreRatingBadge.innerText = '🥇⭐';
+      } else {
+        scoreRatingBadge.innerText = '🥈✨';
+      }
+
+      playSound('win');
+    }
+
+    window.addEventListener('mousedown', (e) => {
+      if (gameState !== 'PLAYING') return;
+      mouseState.x = e.clientX;
+      mouseState.y = e.clientY;
+      mouseState.isDown = true;
+
+      if (!isArMode) {
+        handleGrabbingLogic(mouseState.x, mouseState.y, true, false);
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (gameState !== 'PLAYING') return;
+      mouseState.x = e.clientX;
+      mouseState.y = e.clientY;
+
+      if (!isArMode && mouseState.isDown) {
+        handleGrabbingLogic(mouseState.x, mouseState.y, true, true);
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (gameState !== 'PLAYING') return;
+      const wasDown = mouseState.isDown;
+      mouseState.isDown = false;
+
+      if (!isArMode) {
+        handleGrabbingLogic(e.clientX, e.clientY, false, wasDown);
+      }
+    });
+
+    window.addEventListener('touchstart', (e) => {
+      if (gameState !== 'PLAYING' || e.touches.length === 0) return;
+      const touch = e.touches[0];
+      mouseState.x = touch.clientX;
+      mouseState.y = touch.clientY;
+      mouseState.isDown = true;
+
+      if (!isArMode) {
+        handleGrabbingLogic(mouseState.x, mouseState.y, true, false);
+      }
+    }, { passive: false });
+
+    window.addEventListener('touchmove', (e) => {
+      if (gameState !== 'PLAYING' || e.touches.length === 0) return;
+      const touch = e.touches[0];
+      mouseState.x = touch.clientX;
+      mouseState.y = touch.clientY;
+
+      if (!isArMode && mouseState.isDown) {
+        handleGrabbingLogic(mouseState.x, mouseState.y, true, true);
+      }
+    }, { passive: false });
+
+    window.addEventListener('touchend', (e) => {
+      if (gameState !== 'PLAYING') return;
+      const wasDown = mouseState.isDown;
+      mouseState.isDown = false;
+
+      if (!isArMode) {
+        handleGrabbingLogic(e.clientX, e.clientY, false, wasDown);
+      }
+    });
+
+    btnStartAr.addEventListener('click', () => startGame(true));
+    btnStartTouch.addEventListener('click', () => startGame(false));
+    btnRestart.addEventListener('click', () => {
+      endScreen.classList.add('hidden');
+      startScreen.classList.remove('hidden');
+      gameState = 'START';
+    });
+
+    window.onload = () => {
+      setupMediaPipe();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
